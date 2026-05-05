@@ -21,15 +21,17 @@ fn main() -> io::Result<()> {
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
 
-    let grid = Grid::new(40, 20);
+    let mut grid = Grid::new(41, 21);
 
     loop {
         terminal.draw(|f| ui::draw(f, &grid))?;
 
         if event::poll(Duration::from_millis(100))? {
             if let Event::Key(key) = event::read()? {
-                if key.code == KeyCode::Char('q') || key.code == KeyCode::Esc {
-                    break;
+                match key.code {
+                    KeyCode::Char('q') | KeyCode::Esc => break,
+                    KeyCode::Char('r') => grid.generate(),
+                    _ => {}
                 }
             }
         }
