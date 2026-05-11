@@ -14,7 +14,7 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
 
 use crate::maze::Grid;
-use crate::pathfind::{astar, SearchResult};
+use crate::pathfind::{search, Algo, SearchResult};
 
 fn main() -> io::Result<()> {
     enable_raw_mode()?;
@@ -29,10 +29,11 @@ fn main() -> io::Result<()> {
 
     let start = (1 * width + 1) as u32;
     let goal = ((height - 2) * width + (width - 2)) as u32;
-    let mut result: SearchResult = astar(&grid, start, goal);
+    let mut algo = Algo::AStar;
+    let mut result: SearchResult = search(&grid, start, goal, algo);
 
     loop {
-        terminal.draw(|f| ui::draw(f, &grid, &result.path, start, goal))?;
+        terminal.draw(|f| ui::draw(f, &grid, &result, start, goal, algo))?;
 
         if event::poll(Duration::from_millis(100))? {
             if let Event::Key(key) = event::read()? {
@@ -40,7 +41,15 @@ fn main() -> io::Result<()> {
                     KeyCode::Char('q') | KeyCode::Esc => break,
                     KeyCode::Char('r') => {
                         grid.generate();
-                        result = astar(&grid, start, goal);
+                        result = search(&grid, start, goal, algo);
+                    }
+                    KeyCode::Char('1') => {
+                        algo = Algo::AStar;
+                        result = search(&grid, start, goal, algo);
+                    }
+                    KeyCode::Char('2') => {
+                        algo = Algo::Bfs;
+                        result = search(&grid, start, goal, algo);
                     }
                     _ => {}
                 }
