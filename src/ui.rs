@@ -1,4 +1,4 @@
-use ratatui::layout::{Constraint, Direction, Layout};
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph};
@@ -7,62 +7,72 @@ use ratatui::Frame;
 use crate::maze::{Cell, Grid};
 use crate::pathfind::{Algo, SearchResult};
 
-pub fn draw(
-    f: &mut Frame,
-    grid: &Grid,
-    result: &SearchResult,
-    start: u32,
-    goal: u32,
-    algo: Algo,
-) {
+pub struct View<'a> {
+    pub grid: &'a Grid,
+    pub result: &'a SearchResult,
+    pub start: u32,
+    pub goal: u32,
+    pub algo: Algo,
+    pub cursor_x: usize,
+    pub cursor_y: usize,
+}
+
+pub fn draw(f: &mut Frame, v: &View) {
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
-            Constraint::Length(grid.width as u16 * 2 + 2),
+            Constraint::Length(v.grid.width as u16 * 2 + 2),
             Constraint::Min(20),
         ])
         .split(f.area());
 
-    draw_maze(f, chunks[0], grid, &result.path, start, goal);
-    draw_info(f, chunks[1], result, algo);
+    draw_maze(f, chunks[0], v);
+    draw_info(f, chunks[1], v);
 }
 
-fn draw_maze(
-    f: &mut Frame,
-    area: ratatui::layout::Rect,
-    grid: &Grid,
-    path: &[u32],
-    start: u32,
-    goal: u32,
-) {
+fn draw_maze(f: &mut Frame, area: Rect, v: &View) {
     let block = Block::default().borders(Borders::ALL).title(" Лабиринт ");
     let inner = block.inner(area);
     f.render_widget(block, area);
 
-    let w = grid.width as u32;
-    let mut on_path = vec![false; grid.cells.len()];
-    for &i in path {
+    let w = v.grid.width as u32;
+    let mut on_path = vec![false; v.grid.cells.len()];
+    for &i in &v.result.path {
         on_path[i as usize] = true;
     }
+    let cursor_idx = (v.cursor_y as u32) * w + v.cursor_x as u32;
 
-    let mut lines: Vec<Line> = Vec::with_capacity(grid.height);
-    for y in 0..grid.height {
-        let mut spans: Vec<Span> = Vec::with_capacity(grid.width);
-        for x in 0..grid.width {
+    let mut lines: Vec<Line> = Vec::with_capacity(v.grid.height);
+    for y in 0..v.grid.height {
+        let mut spans: Vec<Span> = Vec::with_capacity(v.grid.width);
+        for x in 0..v.grid.width {
             let idx = (y as u32) * w + x as u32;
-            let span = if idx == start {
-                Span::styled("██", Style::default().fg(Color::Green))
-            } else if idx == goal {
-                Span::styled("██", Style::default().fg(Color::Red))
+            let mut style = Style::default();
+            let ch;
+            if idx == v.start {
+                style = style.fg(Color::Green);
+                ch = "██";
+            } else if idx == v.goal {
+                style = style.fg(Color::Red);
+                ch = "██";
             } else if on_path[idx as usize] {
-                Span::styled("██", Style::default().fg(Color::Yellow))
+                style = style.fg(Color::Yellow);
+                ch = "██";
             } else {
-                match grid.get(x, y) {
-                    Cell::Wall => Span::styled("██", Style::default().fg(Color::White)),
-                    Cell::Empty => Span::raw("  "),
+                match v.grid.get(x, y) {
+                    Cell::Wall => {
+                        style = style.fg(Color::White);
+                        ch = "██";
+                    }
+                    Cell::Empty => {
+                        ch = "  ";
+                    }
                 }
-            };
-            spans.push(span);
+            }
+            if idx == cursor_idx {
+                style = style.bg(Color::DarkGray);
+            }
+            spans.push(Span::styled(ch, style));
         }
         lines.push(Line::from(spans));
     }
@@ -70,26 +80,29 @@ fn draw_maze(
     f.render_widget(Paragraph::new(lines), inner);
 }
 
-fn draw_info(f: &mut Frame, area: ratatui::layout::Rect, result: &SearchResult, algo: Algo) {
+fn draw_info(f: &mut Frame, area: Rect, v: &View) {
     let block = Block::default().borders(Borders::ALL).title(" Инфо ");
-    let path_len = if result.path.is_empty() {
+    let path_len = if v.result.path.is_empty() {
         0
     } else {
-        result.path.len() - 1
+        v.result.path.len() - 1
     };
     let lines = vec![
         Line::from(vec![
             Span::raw("Алгоритм: "),
-            Span::styled(algo.name(), Style::default().fg(Color::Cyan)),
+            Span::styled(v.algo.name(), Style::default().fg(Color::Cyan)),
         ]),
-        Line::from(format!("Посещено узлов: {}", result.nodes_visited)),
+        Line::from(format!("Посещено узлов: {}", v.result.nodes_visited)),
         Line::from(format!("Длина пути:     {}", path_len)),
-        Line::from(format!("Время (мкс):    {}", result.elapsed.as_micros())),
+        Line::from(format!("Время (мкс):    {}", v.result.elapsed.as_micros())),
         Line::from(""),
         Line::from("Управление:"),
-        Line::from("  1 / 2  — A* / BFS"),
-        Line::from("  r      — новый лабиринт"),
-        Line::from("  q      — выход"),
+        Line::from("  стрелки — курсор"),
+        Line::from("  Space   — стена"),
+        Line::from("  s / g   — старт/финиш"),
+        Line::from("  1 / 2   — A* / BFS"),
+        Line::from("  r       — новый лабиринт"),
+        Line::from("  q       — выход"),
     ];
     f.render_widget(Paragraph::new(lines).block(block), area);
 }

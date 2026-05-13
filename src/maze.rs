@@ -31,6 +31,19 @@ impl Grid {
         self.cells[self.idx(x, y)]
     }
 
+    pub fn toggle(&mut self, x: usize, y: usize) {
+        let i = self.idx(x, y);
+        self.cells[i] = match self.cells[i] {
+            Cell::Wall => Cell::Empty,
+            Cell::Empty => Cell::Wall,
+        };
+    }
+
+    pub fn set_empty(&mut self, x: usize, y: usize) {
+        let i = self.idx(x, y);
+        self.cells[i] = Cell::Empty;
+    }
+
     pub fn generate(&mut self) {
         for c in self.cells.iter_mut() {
             *c = Cell::Wall;
