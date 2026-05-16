@@ -15,6 +15,8 @@ pub struct View<'a> {
     pub algo: Algo,
     pub cursor_x: usize,
     pub cursor_y: usize,
+    pub paused: bool,
+    pub interval_ms: u64,
 }
 
 pub fn draw(f: &mut Frame, v: &View) {
@@ -87,6 +89,8 @@ fn draw_info(f: &mut Frame, area: Rect, v: &View) {
     } else {
         v.result.path.len() - 1
     };
+    let status = if v.paused { "пауза" } else { "идёт" };
+    let status_color = if v.paused { Color::Yellow } else { Color::Green };
     let lines = vec![
         Line::from(vec![
             Span::raw("Алгоритм: "),
@@ -96,12 +100,20 @@ fn draw_info(f: &mut Frame, area: Rect, v: &View) {
         Line::from(format!("Длина пути:     {}", path_len)),
         Line::from(format!("Время (мкс):    {}", v.result.elapsed.as_micros())),
         Line::from(""),
+        Line::from(vec![
+            Span::raw("Динамика: "),
+            Span::styled(status, Style::default().fg(status_color)),
+        ]),
+        Line::from(format!("Интервал (мс):  {}", v.interval_ms)),
+        Line::from(""),
         Line::from("Управление:"),
         Line::from("  стрелки — курсор"),
         Line::from("  Space   — стена"),
         Line::from("  s / g   — старт/финиш"),
         Line::from("  1 / 2   — A* / BFS"),
         Line::from("  r       — новый лабиринт"),
+        Line::from("  p       — пауза"),
+        Line::from("  + / -   — скорость"),
         Line::from("  q       — выход"),
     ];
     f.render_widget(Paragraph::new(lines).block(block), area);
