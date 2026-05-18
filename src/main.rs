@@ -18,13 +18,38 @@ use crate::maze::Grid;
 use crate::pathfind::{search, Algo, SearchResult};
 use crate::ui::View;
 
-fn main() -> io::Result<()> {
+type Term = Terminal<CrosstermBackend<io::Stdout>>;
+
+fn setup_terminal() -> io::Result<Term> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
-    let backend = CrosstermBackend::new(stdout);
-    let mut terminal = Terminal::new(backend)?;
+    Terminal::new(CrosstermBackend::new(stdout))
+}
 
+fn restore_terminal() -> io::Result<()> {
+    disable_raw_mode()?;
+    execute!(io::stdout(), LeaveAlternateScreen)?;
+    Ok(())
+}
+
+fn install_panic_hook() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = restore_terminal();
+        prev(info);
+    }));
+}
+
+fn main() -> io::Result<()> {
+    install_panic_hook();
+    let mut terminal = setup_terminal()?;
+    let res = run(&mut terminal);
+    restore_terminal()?;
+    res
+}
+
+fn run(terminal: &mut Term) -> io::Result<()> {
     let width = 41usize;
     let height = 21usize;
     let mut grid = Grid::new(width, height);
@@ -159,7 +184,5 @@ fn main() -> io::Result<()> {
         }
     }
 
-    disable_raw_mode()?;
-    execute!(io::stdout(), LeaveAlternateScreen)?;
     Ok(())
 }

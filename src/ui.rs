@@ -89,6 +89,16 @@ fn draw_info(f: &mut Frame, area: Rect, v: &View) {
     } else {
         v.result.path.len() - 1
     };
+    let path_color = if v.result.path.is_empty() {
+        Color::Red
+    } else {
+        Color::White
+    };
+    let path_text = if v.result.path.is_empty() {
+        "нет пути".to_string()
+    } else {
+        path_len.to_string()
+    };
     let status = if v.paused { "пауза" } else { "идёт" };
     let status_color = if v.paused { Color::Yellow } else { Color::Green };
     let lines = vec![
@@ -97,7 +107,10 @@ fn draw_info(f: &mut Frame, area: Rect, v: &View) {
             Span::styled(v.algo.name(), Style::default().fg(Color::Cyan)),
         ]),
         Line::from(format!("Посещено узлов: {}", v.result.nodes_visited)),
-        Line::from(format!("Длина пути:     {}", path_len)),
+        Line::from(vec![
+            Span::raw("Длина пути:     "),
+            Span::styled(path_text, Style::default().fg(path_color)),
+        ]),
         Line::from(format!("Время (мкс):    {}", v.result.elapsed.as_micros())),
         Line::from(""),
         Line::from(vec![
