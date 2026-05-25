@@ -7,6 +7,15 @@ use ratatui::Frame;
 use crate::maze::{Cell, Grid};
 use crate::pathfind::{Algo, SearchResult};
 
+pub struct Stats {
+    pub replans: u32,
+    pub path_changes: u32,
+    pub validity_pct: f32,
+    pub dead_ends: usize,
+    pub elapsed_sec: f32,
+    pub mode_cursor: bool,
+}
+
 pub struct View<'a> {
     pub grid: &'a Grid,
     pub result: &'a SearchResult,
@@ -17,6 +26,8 @@ pub struct View<'a> {
     pub cursor_y: usize,
     pub paused: bool,
     pub interval_ms: u64,
+    pub stats: &'a Stats,
+    pub message: &'a str,
 }
 
 pub fn draw(f: &mut Frame, v: &View) {
@@ -24,7 +35,7 @@ pub fn draw(f: &mut Frame, v: &View) {
         .direction(Direction::Horizontal)
         .constraints([
             Constraint::Length(v.grid.width as u16 * 2 + 2),
-            Constraint::Min(20),
+            Constraint::Min(28),
         ])
         .split(f.area());
 
@@ -84,24 +95,18 @@ fn draw_maze(f: &mut Frame, area: Rect, v: &View) {
 
 fn draw_info(f: &mut Frame, area: Rect, v: &View) {
     let block = Block::default().borders(Borders::ALL).title(" Инфо ");
-    let path_len = if v.result.path.is_empty() {
-        0
-    } else {
-        v.result.path.len() - 1
-    };
-    let path_color = if v.result.path.is_empty() {
-        Color::Red
-    } else {
-        Color::White
-    };
-    let path_text = if v.result.path.is_empty() {
-        "нет пути".to_string()
-    } else {
-        path_len.to_string()
-    };
+    let path_len = if v.result.path.is_empty() { 0 } else { v.result.path.len() - 1 };
+    let path_color = if v.result.path.is_empty() { Color::Red } else { Color::White };
+    let path_text = if v.result.path.is_empty() { "нет пути".to_string() } else { path_len.to_string() };
     let status = if v.paused { "пауза" } else { "идёт" };
     let status_color = if v.paused { Color::Yellow } else { Color::Green };
-    let lines = vec![
+    let mode = if v.stats.mode_cursor { "вокруг курсора" } else { "случайно" };
+
+    let stability_pct = if v.stats.replans > 0 {
+        100.0 - (v.stats.path_changes as f32) * 100.0 / (v.stats.replans as f32)
+    } else { 100.0 };
+
+    let mut lines = vec![
         Line::from(vec![
             Span::raw("Алгоритм: "),
             Span::styled(v.algo.name(), Style::default().fg(Color::Cyan)),
@@ -111,23 +116,40 @@ fn draw_info(f: &mut Frame, area: Rect, v: &View) {
             Span::raw("Длина пути:     "),
             Span::styled(path_text, Style::default().fg(path_color)),
         ]),
-        Line::from(format!("Время (мкс):    {}", v.result.elapsed.as_micros())),
+        Line::from(format!("Время алг (мкс): {}", v.result.elapsed.as_micros())),
+        Line::from(""),
+        Line::from(Span::styled("— Статистика —", Style::default().fg(Color::Cyan))),
+        Line::from(format!("Время симул:     {:.1} с", v.stats.elapsed_sec)),
+        Line::from(format!("Пересчётов пути: {}", v.stats.replans)),
+        Line::from(format!("Тупиков:         {}", v.stats.dead_ends)),
+        Line::from(format!("Изменений пути:  {}", v.stats.path_changes)),
+        Line::from(format!("Стабильность:    {:.0}%", stability_pct)),
+        Line::from(format!("Валидность пути: {:.0}%", v.stats.validity_pct)),
         Line::from(""),
         Line::from(vec![
             Span::raw("Динамика: "),
             Span::styled(status, Style::default().fg(status_color)),
         ]),
-        Line::from(format!("Интервал (мс):  {}", v.interval_ms)),
+        Line::from(format!("Режим:    {}", mode)),
+        Line::from(format!("Интервал (мс): {}", v.interval_ms)),
         Line::from(""),
-        Line::from("Управление:"),
+        Line::from(Span::styled("— Управление —", Style::default().fg(Color::Cyan))),
         Line::from("  стрелки — курсор"),
         Line::from("  Space   — стена"),
         Line::from("  s / g   — старт/финиш"),
-        Line::from("  1 / 2   — A* / BFS"),
+        Line::from("  1 / 2   — A* / D* Lite"),
         Line::from("  r       — новый лабиринт"),
+        Line::from("  l       — загрузить maze.txt"),
+        Line::from("  n       — режим перестройки"),
         Line::from("  p       — пауза"),
         Line::from("  + / -   — скорость"),
         Line::from("  q       — выход"),
     ];
+
+    if !v.message.is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(v.message.to_string(), Style::default().fg(Color::Magenta))));
+    }
+
     f.render_widget(Paragraph::new(lines).block(block), area);
 }
